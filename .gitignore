@@ -1,0 +1,22 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Keystore secrets (keep shared debug keystore tracked)
+*.keystore
+!keystore/debug-shared.jks
+
+# Logs
+*.log
