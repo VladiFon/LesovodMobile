@@ -17,6 +17,8 @@ probe(){
 adb reverse tcp:18092 tcp:18091
 probe login
 failed=0
+adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION
+adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION
 probe report || failed=1
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
 probe note || failed=1
@@ -26,6 +28,7 @@ probe attendance || failed=1
 test "$pkg" = com.lesovod.mobile.lab
 adb shell pm clear "$pkg" | grep Success
 probe login
+curl -fsS http://127.0.0.1:18092/baseline
 adb shell cmd connectivity airplane-mode enable
 sleep 4
 adb shell pm grant "$pkg" android.permission.CAMERA
@@ -46,7 +49,7 @@ adb reverse --remove tcp:18092
 restore=$!
 if probe click; then
   wait "$restore"
-  curl -fsS http://127.0.0.1:18092/check-breakdown | grep ONE_BREAKDOWN_ONE_PHOTO || failed=1
+  curl -fsS http://127.0.0.1:18092/check-breakdown | grep ONE_BREAKDOWN_ONE_PHOTO && echo PASS_SERVER || failed=1
 else
   failed=1
   wait "$restore" || true
@@ -59,6 +62,7 @@ adb shell pm clear "$pkg" | grep Success
 adb reverse tcp:18092 tcp:18091
 probe login
 adb reverse --remove tcp:18092
+adb shell run-as "$pkg" mkdir -p files
 count=0
 for point in after_replace before_photo partial_photo synced_photo before_queue before_replace before_work; do
   adb shell "run-as $pkg sh -c 'echo $point > files/fault'"

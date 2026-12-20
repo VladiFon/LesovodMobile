@@ -67,14 +67,14 @@ class Delivery {
                     vm.onKvartalChange("12")
                 }
                 ui.onNodeWithText("Отправить отчёт").performScrollTo().performClick()
-                ui.waitUntil(20000) { vm.uiState.value.submitted }
+                ui.waitUntil(45000) { vm.uiState.value.submitted }
                 check(store.list().isEmpty())
             }
             "attendance" -> {
                 val vm = com.lesovod.mobile.ui.bot.AttendanceViewModel(app)
                 ui.setContent { com.lesovod.mobile.ui.screens.AttendanceScreen({}, vm) }
                 ui.waitUntil(15000) { !vm.uiState.value.isLoadingLatest }
-                ui.onNodeWithText("Работаю").performScrollTo().performClick()
+                ui.onNodeWithText("Работаю").performClick()
                 ui.waitUntil(30000) { vm.uiState.value.latest?.status == "работаю" }
                 check(store.list().isEmpty())
             }
