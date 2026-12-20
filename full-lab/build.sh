@@ -8,7 +8,7 @@ for path in old .; do
    sed -i '/^    signingConfigs {/,/^    }/d; /applicationId =/a\        applicationIdSuffix = ".lab"
    /abiFilters/c\            abiFilters += "x86_64"
    ' "$m/build.gradle.kts"
-   ! grep -Eq 'storeFile|storePassword|keyPassword' "$m/build.gradle.kts"
+   if grep -Eq 'storeFile|storePassword|keyPassword' "$m/build.gradle.kts"; then exit 1; fi
  done
  sed -i '/defaultConfig {/a\        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"' app/build.gradle.kts
  sed -i '/dependencies {/a\    androidTestImplementation("androidx.test:runner:1.6.2")\n    androidTestImplementation("androidx.test.ext:junit:1.2.1")' app/build.gradle.kts

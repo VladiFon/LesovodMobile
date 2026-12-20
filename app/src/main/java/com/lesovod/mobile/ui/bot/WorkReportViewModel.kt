@@ -336,7 +336,7 @@ class WorkReportViewModel(application: Application) : AndroidViewModel(applicati
             var photoPath: String? = null
             val uri = state.photoUri
             if (uri != null) {
-                val uploadResult = repository.uploadPhoto(context, uri)
+                val uploadResult = queueManager.uploadSaved()
                 val uploadError = uploadResult.exceptionOrNull()
                 if (uploadError is ConnectivityException) {
                     _uiState.value = WorkReportUiState(queuedOffline = true)

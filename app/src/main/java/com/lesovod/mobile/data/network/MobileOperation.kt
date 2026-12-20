@@ -6,6 +6,9 @@ import okhttp3.Call
 
 /** Retrofit создаёт Call в корутине вызывающего кода, до передачи в поток OkHttp. */
 object MobileOperation {
+    private val endpoint = ThreadLocal<String?>()
+    fun server(url: String) = endpoint.asContextElement(url)
+    fun origin() = endpoint.get()
     private val account = ThreadLocal<Pair<String?, String?>?>()
     private val active = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     fun reserve(id: String) = active.add(id)
@@ -29,7 +32,9 @@ object MobileOperation {
                     throw java.io.IOException("Сотрудник сменился")
             }
             val part = if (request.url.encodedPath.endsWith("/bot/photo")) slot.get() ?: 1 else 0
-            client.newCall(request.newBuilder().header("Idempotency-Key",key(id,part)).build())
+            client.newCall(request.newBuilder().tag(Origin::class.java, origin()?.let { Origin(it) }).header("Idempotency-Key",key(id,part)).build())
         }
     }
 }
+
+data class Origin(val primary: String)

@@ -271,7 +271,6 @@ class ProbaViewModel(application: Application) : AndroidViewModel(application) {
 
         _uiState.value = state.copy(isSubmitting = true, error = null)
         viewModelScope.launchMobile() launch@ {
-            val context = getApplication<Application>()
 
             queueManager.enqueueProba(
                     kvartal = kvartal,
@@ -287,14 +286,14 @@ class ProbaViewModel(application: Application) : AndroidViewModel(application) {
                     uploadedFotoStolbDelyanki = null,
                     uploadedFotoStolbProby = null,
                 )
-            suspend fun enqueueOffline(uploadedDelyanki: String?, uploadedProby: String?) {
+            fun enqueueOffline() {
                 _uiState.value = freshState(state).copy(queuedOffline = true)
             }
 
-            val fotoStolbDelyankiResult: Result<String?> = fotoStolbDelyankiUri?.let { repository.uploadPhoto(context, it) } ?: Result.success(null)
+            val fotoStolbDelyankiResult: Result<String?> = fotoStolbDelyankiUri?.let { queueManager.uploadSaved() } ?: Result.success(null)
             val delyankiError = fotoStolbDelyankiResult.exceptionOrNull()
             if (delyankiError is ConnectivityException) {
-                enqueueOffline(null, null)
+                enqueueOffline()
                 return@launch
             }
             fotoStolbDelyankiResult.onFailure {
@@ -302,10 +301,10 @@ class ProbaViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            val fotoStolbProbyResult: Result<String?> = fotoStolbProbyUri?.let { uri -> kotlinx.coroutines.withContext(com.lesovod.mobile.data.network.MobileOperation.secondPhoto()) { repository.uploadPhoto(context, uri) } } ?: Result.success(null)
+            val fotoStolbProbyResult: Result<String?> = fotoStolbProbyUri?.let { kotlinx.coroutines.withContext(com.lesovod.mobile.data.network.MobileOperation.secondPhoto()) { queueManager.uploadSaved(second = true) } } ?: Result.success(null)
             val probyError = fotoStolbProbyResult.exceptionOrNull()
             if (probyError is ConnectivityException) {
-                enqueueOffline(fotoStolbDelyankiResult.getOrNull(), null)
+                enqueueOffline()
                 return@launch
             }
             fotoStolbProbyResult.onFailure {
@@ -328,7 +327,7 @@ class ProbaViewModel(application: Application) : AndroidViewModel(application) {
             ))
             val submitError = result.exceptionOrNull()
             if (submitError is ConnectivityException) {
-                enqueueOffline(fotoStolbDelyankiResult.getOrNull(), fotoStolbProbyResult.getOrNull())
+                enqueueOffline()
                 return@launch
             }
             result.onSuccess { historyStore.add(it) }

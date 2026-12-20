@@ -53,7 +53,7 @@ class BreakdownViewModel(application: Application) : AndroidViewModel(applicatio
             var photoPath: String? = null
             val uri = state.photoUri
             if (uri != null) {
-                val uploadResult = repository.uploadPhoto(getApplication<Application>(), uri)
+                val uploadResult = queueManager.uploadSaved()
                 val uploadError = uploadResult.exceptionOrNull()
                 if (uploadError is ConnectivityException) {
                     _uiState.value = BreakdownUiState(queuedOffline = true)

@@ -695,7 +695,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
             queueManager.enqueueGeoNote(draft.lat, draft.lon, noteText, draft.category.code, draft.photoUri, null)
             var photoPath: String? = null
             if (draft.photoUri != null) {
-                val uploadResult = botRepository.uploadPhoto(getApplication<Application>(), draft.photoUri)
+                val uploadResult = queueManager.uploadSaved()
                 if (uploadResult.exceptionOrNull() is ConnectivityException) {
                     _uiState.value = _uiState.value.copy(noteDraft = null, message = GEO_NOTE_QUEUED_MESSAGE)
                     return@launch
@@ -1822,7 +1822,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
             queueManager.enqueueKartaProba(request, draft.photoUri)
             var photoPath: String? = null
             if (draft.photoUri != null) {
-                val upload = botRepository.uploadPhoto(getApplication<Application>(), draft.photoUri)
+                val upload = queueManager.uploadSaved()
                 if (upload.exceptionOrNull() is ConnectivityException) {
                     finishProbaDraft(PROBA_QUEUED_MESSAGE)
                     return@launch

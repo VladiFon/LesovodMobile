@@ -29,6 +29,7 @@ data class PendingAction(
     val attempts: Int = 0,
     val lastError: String? = null,
     val owner: String? = null,
+    val primary: String? = null,
 )
 
 @Serializable

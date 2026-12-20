@@ -143,14 +143,20 @@ object ServerConfig {
         if (placeholder == null || original.url.host != placeholder.host) {
             return@Interceptor chain.proceed(original)
         }
+        val expected = original.tag(Origin::class.java)?.primary
         val tekushchiy = _active.value
+        val reserve = drugoy(tekushchiy)
+        if (expected != null && (expected != osnovnoy ||
+                (tekushchiy != expected && tekushchiy != zapasnoy))) {
+            throw IOException("Сменился сервер организации")
+        }
         try {
             chain.proceed(naAdres(original, tekushchiy))
         } catch (e: IOException) {
-            val drugoy = drugoy(tekushchiy)
+            val drugoy = reserve
             if (drugoy == null || !nedostupen(e)) throw e
             val response: Response = chain.proceed(naAdres(original, drugoy))
-            setActive(drugoy)
+            if (expected == null || expected == osnovnoy) setActive(drugoy)
             response
         }
     }
