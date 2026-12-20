@@ -45,11 +45,17 @@ class Delivery {
                 ui.waitUntil(15000) { vm.uiState.value.queuedOffline }
                 val item = store.list().single()
                 check(File(item.photoLocalPath!!).readBytes().contentEquals(image.readBytes()))
-                check(worker.getWorkInfosForUniqueWork("reports-v1").get().any { it.state == WorkInfo.State.ENQUEUED })
+                val network = app.getSystemService(android.net.ConnectivityManager::class.java)
+                println("OFFLINE=" + (network.activeNetwork == null))
+                ui.waitUntil(15000) {
+                    worker.getWorkInfosForUniqueWork("reports-v1").get().any { it.state == WorkInfo.State.ENQUEUED }
+                }
                 image.delete()
                 val scheduled = worker.getWorkInfosForUniqueWork("reports-v1").get().single { it.state == WorkInfo.State.ENQUEUED }
+                check(network.activeNetwork == null) { "Сеть ещё доступна" }
                 File(app.filesDir,"ready").writeText("yes")
                 ui.waitUntil(120000) { worker.getWorkInfoById(scheduled.id).get()?.state == WorkInfo.State.SUCCEEDED }
+                check(network.activeNetwork != null)
                 check(store.list().isEmpty() && !File(item.photoLocalPath!!).exists())
             }
             "report" -> {
