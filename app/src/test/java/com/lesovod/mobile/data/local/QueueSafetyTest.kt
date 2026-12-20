@@ -70,6 +70,17 @@ class QueueSafetyTest {
         } finally { pool.shutdown() }
     }
 
+    @Test fun negativeReplyKeepsTask() {
+        val q = store()
+        val task = item.copy(id="task", type=PendingActionType.TASK_COMPLETE)
+        q.add(task)
+        val result = runCatching { com.lesovod.mobile.data.repository.confirmedCompletion(false) }
+        result.onSuccess { q.remove(task.id) }
+        assertTrue(result.isFailure)
+        assertEquals(task,q.list().last())
+        assertTrue(com.lesovod.mobile.data.repository.confirmedCompletion(true))
+    }
+
     @Test fun headers() = runBlocking<Unit> {
         val factory = MobileOperation.factory(OkHttpClient())
         fun request(endpoint:String) = factory.newCall(Request.Builder()
