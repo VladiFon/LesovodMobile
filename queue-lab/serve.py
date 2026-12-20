@@ -43,6 +43,16 @@ class Proxy(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == '/check-breakdown':
+            with closing(sqlite3.connect(db)) as conn:
+                rows = conn.execute('SELECT detail_text,photo_path FROM breakdown_reports').fetchall()
+                assert len(rows) == 1 and rows[0][0] == 'Lab'
+                assert Path(rows[0][1]).read_bytes().startswith(b'\xff\xd8')
+                assert conn.execute('SELECT count(*) FROM mobile_receipts_v1').fetchone() == (2,)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'ONE_BREAKDOWN_ONE_PHOTO')
+            return
         assert self.path == '/check'
         with closing(sqlite3.connect(db)) as conn:
             assert conn.execute('SELECT count(*) FROM raw_reports').fetchone()==(1,)

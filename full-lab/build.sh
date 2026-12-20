@@ -1,6 +1,8 @@
 set -eu
 root=$PWD
-for path in old .; do
+paths="old ."
+if [ "${DELIVERY:-}" = yes ]; then paths=.; fi
+for path in $paths; do
  (
  cd "$path"
  test ! -e keystore
@@ -16,6 +18,17 @@ for path in old .; do
  mkdir -p app/src/androidTest/java/lab
  cp "$root/full-lab/Probe.kt" app/src/androidTest/java/lab/
  if [ "$path" = . ]; then sed -i 's/versionCode = 39/versionCode = 40/' app/build.gradle.kts; fi
+ if [ "${DELIVERY:-}" = yes ]; then
+   cp full-lab/Delivery.kt app/src/androidTest/java/lab/
+   cat >>app/build.gradle.kts <<'GRADLE'
+
+dependencies {
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+GRADLE
+ fi
  gradle :app:assembleDebug :app:assembleDebugAndroidTest :kubaturnik:assembleDebug
  )
 done
