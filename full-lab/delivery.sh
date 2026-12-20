@@ -34,6 +34,11 @@ probe click
 wait "$restore"
 curl -fsS http://127.0.0.1:18092/check-breakdown | grep ONE_BREAKDOWN_ONE_PHOTO
 probe report
+adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+probe note
+adb shell pm grant "$pkg" android.permission.ACCESS_COARSE_LOCATION
+adb shell pm grant "$pkg" android.permission.ACCESS_FINE_LOCATION
+probe attendance
 adb shell svc wifi disable
 adb reverse --remove tcp:18092
 count=0

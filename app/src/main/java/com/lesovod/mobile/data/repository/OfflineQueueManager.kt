@@ -66,9 +66,14 @@ class OfflineQueueManager private constructor(context: Context) {
     private val connectivityObserver = ConnectivityObserver(appContext) { retryNow() }
 
     private val sessions = SessionManager.getInstance(appContext)
+    private val _unassigned = MutableStateFlow(false)
+    val unassigned = _unassigned.asStateFlow()
+
     private fun visible(): List<PendingAction> {
         val employee = owner()
-        return store.list().filter { MobileOperation.belongs(it.owner, employee) &&
+        val rows = store.list()
+        _unassigned.value = rows.any { it.owner.isNullOrBlank() || it.primary.isNullOrBlank() }
+        return rows.filter { MobileOperation.belongs(it.owner, employee) &&
             it.primary == ServerConfig.osnovnoy }
     }
     private val _pending = MutableStateFlow(try { visible() } catch (e: QueueBlocked) {

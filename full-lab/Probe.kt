@@ -64,7 +64,7 @@ class Probe {
                 check(queue.pending.value.isEmpty())
                 store.add(store.list().single().copy(id="anonymous", owner=null))
                 kotlinx.coroutines.runBlocking { queue.deliver() }
-                check(queue.pending.value.isEmpty() && store.list().size == 2)
+                check(queue.unassigned.value && queue.pending.value.isEmpty() && store.list().size == 2)
             }
             "fresh" -> send()
             "restart" -> {

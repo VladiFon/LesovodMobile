@@ -170,6 +170,7 @@ private fun QueueCard() {
     val context = LocalContext.current
     val queueManager = remember { OfflineQueueManager.getInstance(context) }
     val pending by queueManager.pending.collectAsState()
+    val unassigned by queueManager.unassigned.collectAsState()
     val isSyncing by queueManager.isSyncing.collectAsState()
 
     Column(
@@ -180,15 +181,18 @@ private fun QueueCard() {
             .padding(top = Spacing.l),
     ) {
         Text("Отправка данных", style = MaterialTheme.typography.titleSmall)
-        if (pending.isEmpty()) {
+        if (unassigned) {
+            Text("Есть старые записи без подтверждённого сотрудника или организации. Отправка этих записей остановлена. Не очищайте данные. Обратитесь к специалисту.")
+        }
+        if (pending.isEmpty() && !unassigned) {
             SendStatusChip(pending = false, modifier = Modifier.padding(top = Spacing.m))
             Text(
-                "Всё отправлено на сервер",
+                "В текущей учётной записи нет ожидающих отправки записей",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = Spacing.xs),
             )
-        } else {
+        } else if (pending.isNotEmpty()) {
             StatusChip(text = "Не отправлено: ${pending.size}", tone = ChipTone.WARN, modifier = Modifier.padding(top = Spacing.m))
             val byType = pending.groupingBy { it.type.labelRu() }.eachCount()
             Text(

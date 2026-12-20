@@ -64,6 +64,22 @@ class Delivery {
                 ui.waitUntil(20000) { vm.uiState.value.submitted }
                 check(store.list().isEmpty())
             }
+            "attendance" -> {
+                val vm = com.lesovod.mobile.ui.bot.AttendanceViewModel(app)
+                ui.setContent { com.lesovod.mobile.ui.screens.AttendanceScreen({}, vm) }
+                ui.waitUntil(15000) { !vm.uiState.value.isLoadingLatest }
+                ui.onNodeWithText("Работаю").performScrollTo().performClick()
+                ui.waitUntil(30000) { vm.uiState.value.latest?.status == "работаю" }
+                check(store.list().isEmpty())
+            }
+            "note" -> {
+                val vm = com.lesovod.mobile.ui.notes.NotesViewModel(app)
+                ui.setContent { com.lesovod.mobile.ui.notes.NotesScreen(vm) }
+                ui.runOnIdle { vm.onNoteTextChange("Lab note") }
+                ui.onNodeWithContentDescription("Отправить").performClick()
+                ui.waitUntil(20000) { vm.uiState.value.sentNotes.isNotEmpty() }
+                check(store.list().isEmpty())
+            }
             "crash" -> {
                 val source = File(app.cacheDir, "source.jpg")
                 source.writeBytes(ByteArray(65536) { 42 })
