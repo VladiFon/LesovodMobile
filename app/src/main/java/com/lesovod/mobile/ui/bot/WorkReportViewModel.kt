@@ -1,5 +1,7 @@
 package com.lesovod.mobile.ui.bot
 
+import com.lesovod.mobile.data.network.launchMobile
+
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -313,7 +315,7 @@ class WorkReportViewModel(application: Application) : AndroidViewModel(applicati
         ).joinToString("\n")
 
         _uiState.value = state.copy(isSubmitting = true, error = null)
-        viewModelScope.launch {
+        viewModelScope.launchMobile() launch@ {
             val context = getApplication<Application>()
             val location = if (hasLocationPermission(context)) getCurrentLocationOrNull(context) else null
             val lat = location?.latitude

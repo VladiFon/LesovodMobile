@@ -1,0 +1,39 @@
+name: Очередь на эмуляторе
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /queue-lab/
+            /app/src/main/java/com/lesovod/mobile/data/local/PendingAction*.kt
+            /app/src/main/java/com/lesovod/mobile/data/network/dto/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+          cache-disabled: true
+      - run: |
+          test ! -e keystore
+          mkdir -p queue-lab/src/snapshot
+          cp app/src/main/java/com/lesovod/mobile/data/local/PendingAction*.kt queue-lab/src/snapshot/
+          cp -r app/src/main/java/com/lesovod/mobile/data/network/dto queue-lab/src/snapshot/
+          gradle -p queue-lab assembleDebug assembleDebugAndroidTest
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: bash queue-lab/run.sh

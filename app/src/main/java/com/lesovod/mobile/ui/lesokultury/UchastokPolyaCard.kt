@@ -1,5 +1,7 @@
 package com.lesovod.mobile.ui.lesokultury
 
+import com.lesovod.mobile.data.network.launchMobile
+
 import android.app.Application
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +77,7 @@ class UchastokPolyaViewModel(application: Application) : AndroidViewModel(applic
 
     fun save(uchastokId: Int, request: UchastokPolyaRequest) {
         _state.value = PolyaSaveState.Saving
-        viewModelScope.launch {
+        viewModelScope.launchMobile() launch@ {
             val result = repository.updateUchastokPolya(uchastokId, request)
             if (result.exceptionOrNull() is ConnectivityException) {
                 queueManager.enqueueLesokultury(PendingLesokulturyPayload(uchastokId, polya = request))

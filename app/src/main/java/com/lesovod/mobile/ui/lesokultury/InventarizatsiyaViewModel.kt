@@ -1,5 +1,7 @@
 package com.lesovod.mobile.ui.lesokultury
 
+import com.lesovod.mobile.data.network.launchMobile
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -245,7 +247,7 @@ class InventarizatsiyaViewModel(application: Application) : AndroidViewModel(app
         val uchastok = state.selectedUchastok!!
 
         _uiState.value = state.copy(isSubmitting = true, error = null)
-        viewModelScope.launch {
+        viewModelScope.launchMobile() launch@ {
             val request = InventarizatsiyaRequest(
                 proby = state.proby.toProbaRowsIn(),
                 rezultaty = state.rezultatyItog.toRezultatyIn(),

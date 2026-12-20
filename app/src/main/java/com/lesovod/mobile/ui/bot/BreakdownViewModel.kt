@@ -1,5 +1,7 @@
 package com.lesovod.mobile.ui.bot
 
+import com.lesovod.mobile.data.network.launchMobile
+
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -46,7 +48,7 @@ class BreakdownViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
         _uiState.value = state.copy(isSubmitting = true, error = null)
-        viewModelScope.launch {
+        viewModelScope.launchMobile() launch@ {
             var photoPath: String? = null
             val uri = state.photoUri
             if (uri != null) {

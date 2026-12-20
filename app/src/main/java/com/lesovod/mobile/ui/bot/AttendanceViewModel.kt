@@ -1,5 +1,7 @@
 package com.lesovod.mobile.ui.bot
 
+import com.lesovod.mobile.data.network.launchMobile
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -59,7 +61,7 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
 
     fun mark(status: AttendanceStatus) {
         _uiState.value = _uiState.value.copy(isSubmitting = true, submittingStatus = status, error = null, queuedOffline = null)
-        viewModelScope.launch {
+        viewModelScope.launchMobile() launch@ {
             val context = getApplication<Application>()
             val location = if (hasLocationPermission(context)) getCurrentLocationOrNull(context) else null
 

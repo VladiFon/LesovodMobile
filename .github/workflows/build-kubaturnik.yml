@@ -5,14 +5,12 @@ name: Build Kubaturnik APK
 # автообновление основного Лесовода (оно читает releases/latest) их не подхватило.
 
 on:
-  push:
-    paths:
-      - "kubaturnik/**"
-      - ".github/workflows/build-kubaturnik.yml"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
   workflow_dispatch:
     inputs:
+      authorized:
+        description: "Ручной допуск сборки после проверки сертификата и разрешения владельца"
+        type: boolean
+        default: false
       release:
         description: "Выпустить релиз kubaturnik-v<versionName> с этим APK"
         type: boolean
@@ -23,6 +21,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' && inputs.authorized && vars.LESOVOD_SIGNING_ALLOWED == 'approved'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

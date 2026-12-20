@@ -1,5 +1,7 @@
 package com.lesovod.mobile.ui.lesokultury
 
+import com.lesovod.mobile.data.network.launchMobile
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -303,7 +305,7 @@ class PerevodViewModel(application: Application) : AndroidViewModel(application)
         val reshenie = state.reshenie!!
 
         _uiState.value = state.copy(isSubmitting = true, error = null)
-        viewModelScope.launch {
+        viewModelScope.launchMobile() launch@ {
             val request = PerevodRequest(
                 proby = state.proby.toProbaRowsIn(),
                 rezultaty = state.rezultatyItog.toRezultatyIn(),

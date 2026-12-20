@@ -1,5 +1,7 @@
 package com.lesovod.mobile.ui.smena
 
+import com.lesovod.mobile.data.network.launchMobile
+
 import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
@@ -295,7 +297,7 @@ class SmenaViewModel(application: Application) : AndroidViewModel(application) {
         )
         val opisanie = opisanie(f, obyom, ga, chasy, reysov, rashod, zapravka)
         _state.value = st.copy(sending = true, error = null)
-        viewModelScope.launch {
+        viewModelScope.launchMobile(requireNotNull(request.clientId)) launch@ {
             val res = repository.submitSmena(request)
             val e = res.exceptionOrNull()
             if (e is ConnectivityException) {

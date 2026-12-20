@@ -267,6 +267,15 @@ private fun MainScaffold(
     val context = LocalContext.current
     val queueManager = remember { OfflineQueueManager.getInstance(context) }
     val pending by queueManager.pending.collectAsState()
+    val blocked by OfflineQueueManager.blocked.collectAsState()
+    if (blocked) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {},
+            title = { androidx.compose.material3.Text("Очередь требует проверки") },
+            text = { androidx.compose.material3.Text("Сохранение не подтверждено. Не удаляйте данные и не отправляйте отчёт повторно. Обратитесь к специалисту.") },
+            confirmButton = {}
+        )
+    }
     val session by SessionManager.getInstance(context).session.collectAsState()
     val role = session?.role
     // издание сервера (лесничество / лесопункт) меняет набор экранов — пересобрать меню
