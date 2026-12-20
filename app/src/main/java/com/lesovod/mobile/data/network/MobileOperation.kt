@@ -6,6 +6,14 @@ import okhttp3.Call
 
 /** Retrofit создаёт Call в корутине вызывающего кода, до передачи в поток OkHttp. */
 object MobileOperation {
+    private val account = ThreadLocal<Pair<String?, String?>?>()
+    private val active = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    fun reserve(id: String) = active.add(id)
+    fun release(id: String) = active.remove(id)
+    fun busy(id: String) = id in active
+    fun belongs(owner: String?, user: String?) = !owner.isNullOrBlank() && owner == user
+    fun boundOwner() = account.get()?.first
+    fun bind(owner: String?, token: String?) = account.asContextElement(owner to token)
     private val current = ThreadLocal<String?>()
     private val slot = ThreadLocal<Int?>()
     fun id() = current.get() ?: UUID.randomUUID().toString()
@@ -16,6 +24,10 @@ object MobileOperation {
         val id = current.get()
         if (id == null || request.method !in setOf("POST","PATCH")) client.newCall(request)
         else {
+            account.get()?.let { (_, token) ->
+                if (token.isNullOrBlank() || request.header("Authorization") != "Bearer $token")
+                    throw java.io.IOException("Сотрудник сменился")
+            }
             val part = if (request.url.encodedPath.endsWith("/bot/photo")) slot.get() ?: 1 else 0
             client.newCall(request.newBuilder().header("Idempotency-Key",key(id,part)).build())
         }

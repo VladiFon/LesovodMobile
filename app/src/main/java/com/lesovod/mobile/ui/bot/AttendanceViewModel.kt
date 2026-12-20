@@ -65,10 +65,10 @@ class AttendanceViewModel(application: Application) : AndroidViewModel(applicati
             val context = getApplication<Application>()
             val location = if (hasLocationPermission(context)) getCurrentLocationOrNull(context) else null
 
-            val result = repository.submitAttendance(status, location?.latitude, location?.longitude)
+            queueManager.enqueueAttendance(status, location?.latitude, location?.longitude)
+            val result = queueManager.confirm(repository.submitAttendance(status, location?.latitude, location?.longitude))
             val error = result.exceptionOrNull()
             if (error is ConnectivityException) {
-                queueManager.enqueueAttendance(status, location?.latitude, location?.longitude)
                 _uiState.value = _uiState.value.copy(isSubmitting = false, submittingStatus = null, queuedOffline = status)
                 return@launch
             }

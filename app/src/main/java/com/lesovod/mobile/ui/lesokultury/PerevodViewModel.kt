@@ -315,9 +315,9 @@ class PerevodViewModel(application: Application) : AndroidViewModel(application)
                 doGoda = if (reshenie == PerevodReshenie.DORASHCHIVANIE) state.doGoda.trim().toIntOrNull() else null,
                 prichinaSpisaniya = if (reshenie == PerevodReshenie.SPISAT) state.prichinaSpisaniya.trim() else "",
             )
-            val result = repository.submitPerevod(uchastok.id, request)
+            queueManager.enqueueLesokultury(PendingLesokulturyPayload(uchastok.id, perevod = request))
+            val result = queueManager.confirm(repository.submitPerevod(uchastok.id, request))
             if (result.exceptionOrNull() is ConnectivityException) {
-                queueManager.enqueueLesokultury(PendingLesokulturyPayload(uchastok.id, perevod = request))
                 _uiState.value = _uiState.value.copy(isSubmitting = false, queuedOffline = true)
                 return@launch
             }

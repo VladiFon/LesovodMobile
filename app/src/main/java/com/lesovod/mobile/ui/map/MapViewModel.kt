@@ -692,11 +692,11 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(noteDraft = draft.copy(isSubmitting = true, error = null))
         viewModelScope.launchMobile() launch@ {
             val noteText = draft.text.trim().takeIf { it.isNotBlank() }
+            queueManager.enqueueGeoNote(draft.lat, draft.lon, noteText, draft.category.code, draft.photoUri, null)
             var photoPath: String? = null
             if (draft.photoUri != null) {
                 val uploadResult = botRepository.uploadPhoto(getApplication<Application>(), draft.photoUri)
                 if (uploadResult.exceptionOrNull() is ConnectivityException) {
-                    queueManager.enqueueGeoNote(draft.lat, draft.lon, noteText, draft.category.code, draft.photoUri, null)
                     _uiState.value = _uiState.value.copy(noteDraft = null, message = GEO_NOTE_QUEUED_MESSAGE)
                     return@launch
                 }
@@ -710,9 +710,8 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 photoPath = uploadResult.getOrNull()
             }
-            val result = botRepository.submitGeoNote(draft.lat, draft.lon, noteText, photoPath, draft.category.code)
+            val result = queueManager.confirm(botRepository.submitGeoNote(draft.lat, draft.lon, noteText, photoPath, draft.category.code))
             if (result.exceptionOrNull() is ConnectivityException) {
-                queueManager.enqueueGeoNote(draft.lat, draft.lon, noteText, draft.category.code, null, photoPath)
                 _uiState.value = _uiState.value.copy(noteDraft = null, message = GEO_NOTE_QUEUED_MESSAGE)
                 return@launch
             }
@@ -1336,10 +1335,10 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launchMobile() launch@ {
             val stamp = java.text.SimpleDateFormat("HH:mm", java.util.Locale("ru")).format(java.util.Date())
             val text = "🆘 SOS! Нужна помощь. " + (state.here?.label?.let { "$it. " } ?: "") + "($stamp)"
-            val res = botRepository.submitGeoNote(me.lat, me.lon, text, null, GeoNoteCategory.ZAMETKA.code)
+            queueManager.enqueueGeoNote(me.lat, me.lon, text, GeoNoteCategory.ZAMETKA.code, null, null)
+            val res = queueManager.confirm(botRepository.submitGeoNote(me.lat, me.lon, text, null, GeoNoteCategory.ZAMETKA.code))
             if (res.isFailure) {
                 val offline = res.exceptionOrNull() is ConnectivityException
-                if (offline) queueManager.enqueueGeoNote(me.lat, me.lon, text, GeoNoteCategory.ZAMETKA.code, null, null)
                 _uiState.value = _uiState.value.copy(
                     sos = SosState(
                         SosPhase.FAILED,
@@ -1820,11 +1819,11 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
         }
         _uiState.value = state.copy(probaDraft = draft.copy(saving = true, error = null))
         viewModelScope.launchMobile() launch@ {
+            queueManager.enqueueKartaProba(request, draft.photoUri)
             var photoPath: String? = null
             if (draft.photoUri != null) {
                 val upload = botRepository.uploadPhoto(getApplication<Application>(), draft.photoUri)
                 if (upload.exceptionOrNull() is ConnectivityException) {
-                    queueManager.enqueueKartaProba(request, draft.photoUri)
                     finishProbaDraft(PROBA_QUEUED_MESSAGE)
                     return@launch
                 }
@@ -1836,9 +1835,8 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 photoPath = upload.getOrNull()
             }
-            val result = botRepository.createKartaProba(request.copy(photoPath = photoPath))
+            val result = queueManager.confirm(botRepository.createKartaProba(request.copy(photoPath = photoPath)))
             if (result.exceptionOrNull() is ConnectivityException) {
-                queueManager.enqueueKartaProba(request.copy(photoPath = photoPath), null)
                 finishProbaDraft(PROBA_QUEUED_MESSAGE)
                 return@launch
             }
@@ -2049,12 +2047,13 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
         }
         val text = "🚩 Маршрут сюда: ${target.label}$how"
         _uiState.value = state.copy(routeSending = true)
-        viewModelScope.launch {
-            val res = botRepository.submitGeoNote(target.point.lat, target.point.lon, text, null, GeoNoteCategory.ZAMETKA.code)
+        viewModelScope.launchMobile() launch@ {
+            queueManager.enqueueGeoNote(target.point.lat, target.point.lon, text, GeoNoteCategory.ZAMETKA.code, null, null)
+            val res = queueManager.confirm(botRepository.submitGeoNote(target.point.lat, target.point.lon, text, null, GeoNoteCategory.ZAMETKA.code))
             if (res.isFailure) {
                 _uiState.value = _uiState.value.copy(
                     routeSending = false,
-                    message = if (res.exceptionOrNull() is ConnectivityException) "Нет связи — маршрут отправить не выйдет, попробуйте позже"
+                    message = if (res.exceptionOrNull() is ConnectivityException) "Метка сохранена. После синхронизации поделитесь ею отдельно"
                     else "Не отправилось: ${res.exceptionOrNull()?.message}",
                 )
                 return@launch

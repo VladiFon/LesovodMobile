@@ -321,24 +321,24 @@ class WorkReportViewModel(application: Application) : AndroidViewModel(applicati
             val lat = location?.latitude
             val lon = location?.longitude
 
-            var photoPath: String? = null
-            val uri = state.photoUri
-            if (uri != null) {
-                val uploadResult = repository.uploadPhoto(context, uri)
-                val uploadError = uploadResult.exceptionOrNull()
-                if (uploadError is ConnectivityException) {
-                    queueManager.enqueueReport(
+            queueManager.enqueueReport(
                         tipRaboty = state.tipRaboty.trim(),
                         kvartal = kvartal,
                         vydels = vydels,
                         opisanie = opisanie,
-                        photoUri = uri,
+                        photoUri = state.photoUri,
                         uploadedPhotoPath = null,
                         lat = lat,
                         lon = lon,
                         delyankaId = delyankaId,
                         lesokulturyUchastokId = uchastokId,
                     )
+            var photoPath: String? = null
+            val uri = state.photoUri
+            if (uri != null) {
+                val uploadResult = repository.uploadPhoto(context, uri)
+                val uploadError = uploadResult.exceptionOrNull()
+                if (uploadError is ConnectivityException) {
                     _uiState.value = WorkReportUiState(queuedOffline = true)
                     return@launch
                 }
@@ -352,7 +352,7 @@ class WorkReportViewModel(application: Application) : AndroidViewModel(applicati
                 photoPath = uploadResult.getOrNull()
             }
 
-            val result = repository.submitReport(
+            val result = queueManager.confirm(repository.submitReport(
                 tipRaboty = state.tipRaboty.trim(),
                 kvartal = kvartal,
                 vydels = vydels,
@@ -362,21 +362,9 @@ class WorkReportViewModel(application: Application) : AndroidViewModel(applicati
                 lon = lon,
                 delyankaId = delyankaId,
                 lesokulturyUchastokId = uchastokId,
-            )
+            ))
             val error = result.exceptionOrNull()
             if (error is ConnectivityException) {
-                queueManager.enqueueReport(
-                    tipRaboty = state.tipRaboty.trim(),
-                    kvartal = kvartal,
-                    vydels = vydels,
-                    opisanie = opisanie,
-                    photoUri = null,
-                    uploadedPhotoPath = photoPath,
-                    lat = lat,
-                    lon = lon,
-                    delyankaId = delyankaId,
-                    lesokulturyUchastokId = uchastokId,
-                )
                 _uiState.value = WorkReportUiState(queuedOffline = true)
                 return@launch
             }

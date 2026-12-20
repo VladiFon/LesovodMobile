@@ -139,10 +139,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
         _uiState.value = state.copy(isSending = true, sendError = null)
         viewModelScope.launchMobile() launch@ {
-            val result = repository.submitNote(state.noteText.trim(), state.selectedRecipient?.id)
+            queueManager.enqueueNote(state.noteText.trim(), state.selectedRecipient?.id)
+            val result = queueManager.confirm(repository.submitNote(state.noteText.trim(), state.selectedRecipient?.id))
             val error = result.exceptionOrNull()
             if (error is ConnectivityException) {
-                queueManager.enqueueNote(state.noteText.trim(), state.selectedRecipient?.id)
                 _uiState.value = NotesUiState(
                     canViewInbox = state.canViewInbox,
                     recipients = state.recipients,

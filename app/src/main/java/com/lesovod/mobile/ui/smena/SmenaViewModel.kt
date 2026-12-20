@@ -298,10 +298,10 @@ class SmenaViewModel(application: Application) : AndroidViewModel(application) {
         val opisanie = opisanie(f, obyom, ga, chasy, reysov, rashod, zapravka)
         _state.value = st.copy(sending = true, error = null)
         viewModelScope.launchMobile(requireNotNull(request.clientId)) launch@ {
-            val res = repository.submitSmena(request)
+            queue.enqueueSmena(request, opisanie)
+            val res = queue.confirm(repository.submitSmena(request))
             val e = res.exceptionOrNull()
             if (e is ConnectivityException) {
-                queue.enqueueSmena(request, opisanie)
                 posleOtpravki(f)
                 _state.value = _state.value.copy(sending = false, result = SmenaResult.Queued(opisanie))
                 return@launch

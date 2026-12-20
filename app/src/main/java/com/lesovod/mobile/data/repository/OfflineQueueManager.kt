@@ -64,7 +64,9 @@ class OfflineQueueManager private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val connectivityObserver = ConnectivityObserver(appContext) { retryNow() }
 
-    private val _pending = MutableStateFlow(try { store.list() } catch (e: QueueBlocked) {
+    private val sessions = SessionManager.getInstance(appContext)
+    private fun visible() = store.list().filter { MobileOperation.belongs(it.owner, owner()) }
+    private val _pending = MutableStateFlow(try { visible() } catch (e: QueueBlocked) {
         blocked.value = true
         emptyList()
     })
@@ -82,7 +84,35 @@ class OfflineQueueManager private constructor(context: Context) {
 
     init {
         connectivityObserver.start()
-        retryNow()
+        scope.launch {
+            sessions.session.collect {
+                try {
+                    _pending.value = visible()
+                    flush()
+                } catch (_: QueueBlocked) { blocked.value = true }
+            }
+        }
+    }
+
+    suspend fun deliver() {
+        flush()
+    }
+
+    private fun acknowledge(action: PendingAction) {
+        store.remove(action.id)
+        val dir = File(appContext.filesDir, "pending_photos")
+        listOfNotNull(action.photoLocalPath, action.photoLocalPath2).forEach { path ->
+            runCatching { File(path).takeIf { it.canonicalFile.parentFile == dir.canonicalFile }?.delete() }
+        }
+        _pending.value = visible()
+    }
+
+    fun <T> confirm(result: Result<T>): Result<T> {
+        if (result.isSuccess) {
+            val action = store.list().singleOrNull { it.id == MobileOperation.id() } ?: throw QueueBlocked()
+            acknowledge(action)
+        }
+        return result
     }
 
     /** Пробует отправить очередь сейчас (например, по нажатию «Отправить сейчас»). */
@@ -218,7 +248,7 @@ class OfflineQueueManager private constructor(context: Context) {
         store.add(
             PendingAction(
                 id = id,
-                owner = owner(),
+                owner = MobileOperation.boundOwner()?.takeIf { it.isNotBlank() } ?: throw QueueBlocked(),
                 type = type,
                 createdAt = System.currentTimeMillis(),
                 payload = payload,
@@ -226,13 +256,14 @@ class OfflineQueueManager private constructor(context: Context) {
                 photoLocalPath2 = photoLocalPath2,
             ),
         )
-        _pending.value = store.list()
+        _pending.value = visible()
+        QueueDeliveryWorker.schedule(appContext)
     }
 
     private suspend fun copyUriToLocalFile(id: String, uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching {
             val dir = File(appContext.filesDir, "pending_photos").apply { mkdirs() }
-            val file = File(dir, "$id.jpg")
+            val file = File.createTempFile("img-", ".jpg", dir)
             val input = appContext.contentResolver.openInputStream(uri) ?: throw QueueBlocked()
             input.use { stream -> file.outputStream().use { check(stream.copyTo(it) > 0); it.fd.sync() } }
             file.absolutePath
@@ -241,27 +272,26 @@ class OfflineQueueManager private constructor(context: Context) {
 
     private suspend fun flush() {
         mutex.withLock {
-            val queue = store.list().sortedBy { it.createdAt }
+            val queue = visible().sortedBy { it.createdAt }
             if (queue.isEmpty()) return@withLock
             _isSyncing.value = true
             try {
                 for (action in queue) {
-                    if (action.owner != null && action.owner != owner()) continue
-                    val outcome = withContext(MobileOperation.context(action.id)) { process(action) }
+                    val user = sessions.session.value ?: break
+                    if (!MobileOperation.belongs(action.owner, user.appIdentity) || MobileOperation.busy(action.id)) continue
+                    if (store.list().none { it.id == action.id }) continue
+                    val outcome = withContext(MobileOperation.context(action.id) + MobileOperation.bind(user.appIdentity, user.token)) { process(action) }
                     when (outcome) {
                         FlushOutcome.Sent -> {
-                            store.remove(action.id)
-                            action.photoLocalPath?.let { runCatching { File(it).delete() } }
-                            action.photoLocalPath2?.let { runCatching { File(it).delete() } }
-                            _pending.value = store.list()
-                            _completed.emit(action)
+                            acknowledge(action)
+                            if (action.owner == owner()) _completed.emit(action)
                         }
                         FlushOutcome.StillOffline -> {
                             return@withLock
                         }
                         is FlushOutcome.Failed -> {
                             store.failed(action.id, outcome.message)
-                            _pending.value = store.list()
+                            _pending.value = visible()
                         }
                     }
                 }

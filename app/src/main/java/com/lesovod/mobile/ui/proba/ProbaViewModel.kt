@@ -273,8 +273,7 @@ class ProbaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launchMobile() launch@ {
             val context = getApplication<Application>()
 
-            suspend fun enqueueOffline(uploadedDelyanki: String?, uploadedProby: String?) {
-                queueManager.enqueueProba(
+            queueManager.enqueueProba(
                     kvartal = kvartal,
                     vydel = vydel,
                     ploshadVydela = ploshadVydela,
@@ -283,11 +282,12 @@ class ProbaViewModel(application: Application) : AndroidViewModel(application) {
                     kolPloshadok = kolPloshadok,
                     ploshadPloshadki = ploshadPloshadki,
                     lesokulturyUchastokIds = lesokulturyIds,
-                    fotoStolbDelyankiUri = if (uploadedDelyanki == null) fotoStolbDelyankiUri else null,
-                    fotoStolbProbyUri = if (uploadedProby == null) fotoStolbProbyUri else null,
-                    uploadedFotoStolbDelyanki = uploadedDelyanki,
-                    uploadedFotoStolbProby = uploadedProby,
+                    fotoStolbDelyankiUri = fotoStolbDelyankiUri,
+                    fotoStolbProbyUri = fotoStolbProbyUri,
+                    uploadedFotoStolbDelyanki = null,
+                    uploadedFotoStolbProby = null,
                 )
+            suspend fun enqueueOffline(uploadedDelyanki: String?, uploadedProby: String?) {
                 _uiState.value = freshState(state).copy(queuedOffline = true)
             }
 
@@ -313,7 +313,7 @@ class ProbaViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            val result = repository.submitProba(
+            val result = queueManager.confirm(repository.submitProba(
                 ProbaSaveRequest(
                     kvartal = kvartal,
                     vydel = vydel,
@@ -325,7 +325,7 @@ class ProbaViewModel(application: Application) : AndroidViewModel(application) {
                     fotoStolbDelyanki = fotoStolbDelyankiResult.getOrNull(),
                     fotoStolbProby = fotoStolbProbyResult.getOrNull(),
                 ),
-            )
+            ))
             val submitError = result.exceptionOrNull()
             if (submitError is ConnectivityException) {
                 enqueueOffline(fotoStolbDelyankiResult.getOrNull(), fotoStolbProbyResult.getOrNull())
