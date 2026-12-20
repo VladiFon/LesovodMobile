@@ -1,5 +1,7 @@
 package com.lesovod.mobile.ui.map
 
+import com.lesovod.mobile.data.network.launchMobile
+
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -688,7 +690,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         _uiState.value = _uiState.value.copy(noteDraft = draft.copy(isSubmitting = true, error = null))
-        viewModelScope.launch {
+        viewModelScope.launchMobile() launch@ {
             val noteText = draft.text.trim().takeIf { it.isNotBlank() }
             var photoPath: String? = null
             if (draft.photoUri != null) {
@@ -1331,7 +1333,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         _uiState.value = state.copy(sos = SosState(SosPhase.SENDING))
-        viewModelScope.launch {
+        viewModelScope.launchMobile() launch@ {
             val stamp = java.text.SimpleDateFormat("HH:mm", java.util.Locale("ru")).format(java.util.Date())
             val text = "🆘 SOS! Нужна помощь. " + (state.here?.label?.let { "$it. " } ?: "") + "($stamp)"
             val res = botRepository.submitGeoNote(me.lat, me.lon, text, null, GeoNoteCategory.ZAMETKA.code)
@@ -1817,7 +1819,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
             hub.prefs.lastProbaShirina = draft.shirina.trim()
         }
         _uiState.value = state.copy(probaDraft = draft.copy(saving = true, error = null))
-        viewModelScope.launch {
+        viewModelScope.launchMobile() launch@ {
             var photoPath: String? = null
             if (draft.photoUri != null) {
                 val upload = botRepository.uploadPhoto(getApplication<Application>(), draft.photoUri)

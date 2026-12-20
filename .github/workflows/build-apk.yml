@@ -1,9 +1,12 @@
 name: Build debug APK
 
 on:
-  push:
   workflow_dispatch:
     inputs:
+      authorized:
+        description: "Ручной допуск сборки после проверки сертификата и разрешения владельца"
+        type: boolean
+        default: false
       release:
         description: "Выпустить релиз v<versionName> с этим APK"
         type: boolean
@@ -14,6 +17,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' && inputs.authorized && vars.LESOVOD_SIGNING_ALLOWED == 'approved'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -50,7 +54,7 @@ jobs:
       # берёт releases/latest и сравнивает тег с versionName — так рабочим приходит обновление.
       - name: Resolve release tag
         id: rel
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
+        if: github.event_name == 'workflow_dispatch' && inputs.release
         run: |
           version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "v$version" != "${GITHUB_REF_NAME}" ]; then

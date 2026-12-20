@@ -1,5 +1,7 @@
 package com.lesovod.mobile.ui.proba
 
+import com.lesovod.mobile.data.network.launchMobile
+
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -268,7 +270,7 @@ class ProbaViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         _uiState.value = state.copy(isSubmitting = true, error = null)
-        viewModelScope.launch {
+        viewModelScope.launchMobile() launch@ {
             val context = getApplication<Application>()
 
             suspend fun enqueueOffline(uploadedDelyanki: String?, uploadedProby: String?) {
@@ -300,7 +302,7 @@ class ProbaViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            val fotoStolbProbyResult: Result<String?> = fotoStolbProbyUri?.let { repository.uploadPhoto(context, it) } ?: Result.success(null)
+            val fotoStolbProbyResult: Result<String?> = fotoStolbProbyUri?.let { uri -> kotlinx.coroutines.withContext(com.lesovod.mobile.data.network.MobileOperation.secondPhoto()) { repository.uploadPhoto(context, uri) } } ?: Result.success(null)
             val probyError = fotoStolbProbyResult.exceptionOrNull()
             if (probyError is ConnectivityException) {
                 enqueueOffline(fotoStolbDelyankiResult.getOrNull(), null)

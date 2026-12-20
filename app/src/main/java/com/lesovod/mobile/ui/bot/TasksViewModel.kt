@@ -1,5 +1,7 @@
 package com.lesovod.mobile.ui.bot
 
+import com.lesovod.mobile.data.network.launchMobile
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -82,7 +84,7 @@ class TasksViewModel(application: Application) : AndroidViewModel(application) {
 
     fun completeTask(id: Int) {
         _uiState.value = _uiState.value.copy(completingId = id, error = null)
-        viewModelScope.launch {
+        viewModelScope.launchMobile() launch@ {
             val result = repository.completeWorkPlanItem(id)
             val error = result.exceptionOrNull()
             if (error is ConnectivityException) {

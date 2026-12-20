@@ -1,42 +1,95 @@
 package com.lesovod.mobile.data.local
 
 import android.content.Context
-import androidx.core.content.edit
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-/** Хранит список действий, ожидающих отправки, как JSON в SharedPreferences. */
-class PendingActionStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("pending_actions", Context.MODE_PRIVATE)
+class QueueBlocked(cause: Throwable? = null) : IllegalStateException(
+    "Очередь не сохранена или повреждена. Не очищайте данные. Обратитесь к специалисту.", cause
+)
+
+/** Одна очередь на процесс. Старая запись сохраняется без изменений для диагностики. */
+class PendingActionStore internal constructor(
+    private val dir: File,
+    private val legacy: () -> String?,
+    private val replace: (File, File) -> Unit = { a,b ->
+        Files.move(a.toPath(), b.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+) {
+    constructor(context: Context) : this(File(context.noBackupFilesDir, "queue-v1"), {
+        context.applicationContext.getSharedPreferences("pending_actions", Context.MODE_PRIVATE)
+            .getString("actions", null)
+    })
+
+    private val current = File(dir,"current")
+    private val backup = File(dir,"previous")
     private val json = Json { ignoreUnknownKeys = true }
 
-    @Synchronized
-    fun list(): List<PendingAction> {
-        val raw = prefs.getString(KEY_ACTIONS, null) ?: return emptyList()
-        return runCatching { json.decodeFromString<List<PendingAction>>(raw) }.getOrDefault(emptyList())
+    private fun checksum(raw: String) = MessageDigest.getInstance("SHA-256")
+        .digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private fun decode(raw: String): List<PendingAction> {
+        val items = json.decodeFromString<List<PendingAction>>(raw)
+        require(items.all { it.id.isNotBlank() && it.payload.isNotBlank() })
+        require(items.map { it.id }.distinct().size == items.size)
+        return items
     }
 
-    @Synchronized
-    fun add(action: PendingAction) {
-        save(list() + action)
+    private fun read(): List<PendingAction> {
+        if (!current.exists()) {
+            // Не подменяем утраченное текущее состояние старой очередью.
+            if (backup.exists() || File(dir,"initialized").exists()) throw QueueBlocked()
+            return legacy()?.let(::decode) ?: emptyList()
+        }
+        val text = current.readText()
+        val raw = text.substringAfter('\n')
+        require(text.substringBefore('\n') == checksum(raw))
+        return decode(raw)
     }
 
-    @Synchronized
-    fun update(action: PendingAction) {
-        save(list().map { if (it.id == action.id) action else it })
+    private fun atomic(target: File, value: String) {
+        val temp = File.createTempFile("new-", ".tmp", dir)
+        try {
+            temp.outputStream().use { it.write(value.toByteArray()); it.fd.sync() }
+            check(temp.readText() == value)
+            replace(temp,target)
+        } finally {
+            temp.delete()
+        }
     }
 
-    @Synchronized
-    fun remove(id: String) {
-        save(list().filterNot { it.id == id })
+    private fun <T> locked(block: () -> T): T = synchronized(lock) {
+        try { block() } catch (e: Exception) { throw QueueBlocked(e) }
     }
 
-    private fun save(actions: List<PendingAction>) {
-        prefs.edit { putString(KEY_ACTIONS, json.encodeToString(actions)) }
+    fun list(): List<PendingAction> = locked { read() }
+
+    private fun change(edit: (List<PendingAction>) -> List<PendingAction>) = locked {
+        val items = edit(read())
+        val raw = json.encodeToString(items)
+        check(decode(raw) == items)
+        check(dir.isDirectory || dir.mkdirs())
+        if (current.exists()) atomic(backup,current.readText())
+        atomic(current,checksum(raw) + "\n" + raw)
+        check(read() == items)
+        val mark = File(dir,"initialized")
+        if (!mark.exists()) atomic(mark,"1")
     }
 
-    private companion object {
-        const val KEY_ACTIONS = "actions"
+    fun add(action: PendingAction) = change { it + action }
+    fun update(action: PendingAction) = change { items ->
+        require(items.any { it.id == action.id })
+        items.map { if (it.id == action.id) action else it }
     }
+    fun failed(id: String, message: String) = change { items ->
+        items.map { if (it.id == id) it.copy(attempts=it.attempts+1,lastError=message) else it }
+    }
+    fun remove(id: String) = change { items -> items.filterNot { it.id == id } }
+
+    private companion object { val lock = Any() }
 }

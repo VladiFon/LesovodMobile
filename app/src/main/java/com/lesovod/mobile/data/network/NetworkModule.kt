@@ -75,7 +75,7 @@ object NetworkModule {
 
     private val retrofit = Retrofit.Builder()
         .baseUrl(ServerConfig.PLACEHOLDER)
-        .client(okHttpClient)
+        .callFactory(MobileOperation.factory(okHttpClient))
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
 

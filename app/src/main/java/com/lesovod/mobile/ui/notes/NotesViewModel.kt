@@ -1,5 +1,7 @@
 package com.lesovod.mobile.ui.notes
 
+import com.lesovod.mobile.data.network.launchMobile
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -136,7 +138,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         _uiState.value = state.copy(isSending = true, sendError = null)
-        viewModelScope.launch {
+        viewModelScope.launchMobile() launch@ {
             val result = repository.submitNote(state.noteText.trim(), state.selectedRecipient?.id)
             val error = result.exceptionOrNull()
             if (error is ConnectivityException) {

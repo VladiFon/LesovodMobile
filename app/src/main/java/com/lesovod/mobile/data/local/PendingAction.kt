@@ -28,6 +28,7 @@ data class PendingAction(
     val photoLocalPath2: String? = null,
     val attempts: Int = 0,
     val lastError: String? = null,
+    val owner: String? = null,
 )
 
 @Serializable

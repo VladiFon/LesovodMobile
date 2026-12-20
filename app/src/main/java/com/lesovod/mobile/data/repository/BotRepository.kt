@@ -183,7 +183,7 @@ class BotRepository(
     }
 
     suspend fun completeWorkPlanItem(id: Int): Result<Boolean> = safeCall {
-        api.completeWorkPlan(requireToken(), id).done
+        confirmedCompletion(api.completeWorkPlan(requireToken(), id).done)
     }
 
     suspend fun submitTrelevka(otkuda: String, kuda: String, obyom: Double, delyankaItemId: Int?): Result<Unit> = safeCall {
@@ -417,4 +417,9 @@ class BotRepository(
             Result.failure(Exception(e.message ?: "Не удалось связаться с сервером"))
         }
     }
+}
+
+internal fun confirmedCompletion(done: Boolean): Boolean {
+    check(done) { "Выполнение не подтверждено. Сверьте задачу с руководителем." }
+    return true
 }
