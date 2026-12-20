@@ -59,10 +59,18 @@ class Probe {
             }
             "back" -> {
                 verify()
-                check(com.lesovod.mobile.data.repository.OfflineQueueManager.getInstance(app).pending.value.single().owner == "app:1")
+                // №51 не записывал организацию. Даже совпадение сотрудника не даёт права отправлять.
+                val queue = com.lesovod.mobile.data.repository.OfflineQueueManager.getInstance(app)
+                check(queue.pending.value.isEmpty())
+                store.add(store.list().single().copy(id="anonymous", owner=null))
+                kotlinx.coroutines.runBlocking { queue.deliver() }
+                check(queue.pending.value.isEmpty() && store.list().size == 2)
             }
             "fresh" -> send()
-            "restart" -> verify()
+            "restart" -> {
+                verify()
+                check(com.lesovod.mobile.data.repository.OfflineQueueManager.getInstance(app).pending.value.single().owner == "app:1")
+            }
             else -> error("Этап не указан")
         }
     }

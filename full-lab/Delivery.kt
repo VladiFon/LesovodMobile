@@ -9,7 +9,9 @@ import androidx.work.*
 import com.lesovod.mobile.data.local.PendingActionStore
 import com.lesovod.mobile.data.network.NetworkModule
 import com.lesovod.mobile.data.network.dto.WorkerLoginRequest
-import com.lesovod.mobile.data.repository.QueueDeliveryWorker
+import com.lesovod.mobile.ui.bot.WorkReportViewModel
+import com.lesovod.mobile.ui.bot.WorkReportLocationMode
+import com.lesovod.mobile.ui.screens.WorkReportScreen
 import com.lesovod.mobile.data.session.SessionManager
 import com.lesovod.mobile.ui.bot.BreakdownViewModel
 import com.lesovod.mobile.ui.screens.BreakdownScreen
@@ -33,10 +35,8 @@ class Delivery {
             }
             "click" -> {
                 val image = File(app.cacheDir, "artificial.jpg")
-                image.outputStream().use {
-                    val bitmap = android.graphics.Bitmap.createBitmap(32,32,android.graphics.Bitmap.Config.ARGB_8888)
-                    check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,it))
-                }
+                image.writeBytes(frame(app))
+                check(image.length() > 100)
                 val vm = BreakdownViewModel(app)
                 ui.setContent { BreakdownScreen({}, vm) }
                 ui.onNode(hasSetTextAction()).performTextInput("Lab")
@@ -47,16 +47,41 @@ class Delivery {
                 check(File(item.photoLocalPath!!).readBytes().contentEquals(image.readBytes()))
                 check(worker.getWorkInfosForUniqueWork("reports-v1").get().any { it.state == WorkInfo.State.ENQUEUED })
                 image.delete()
+                val scheduled = worker.getWorkInfosForUniqueWork("reports-v1").get().single { it.state == WorkInfo.State.ENQUEUED }
+                File(app.filesDir,"ready").writeText("yes")
+                ui.waitUntil(120000) { worker.getWorkInfoById(scheduled.id).get()?.state == WorkInfo.State.SUCCEEDED }
+                check(store.list().isEmpty() && !File(item.photoLocalPath!!).exists())
             }
-            "deliver" -> {
-                val item = store.list().single()
-                val photo = File(item.photoLocalPath!!)
-                check(photo.exists())
-                // Внешняя сеть отключена. Для лабораторного туннеля запускаем тот же Worker без сетевого ограничения.
-                val work = OneTimeWorkRequestBuilder<QueueDeliveryWorker>().build()
-                worker.enqueue(work).result.get()
-                ui.waitUntil(30000) { worker.getWorkInfoById(work.id).get()?.state == WorkInfo.State.SUCCEEDED }
-                check(store.list().isEmpty() && !photo.exists())
+            "report" -> {
+                val vm = WorkReportViewModel(app)
+                ui.setContent { WorkReportScreen({}, viewModel=vm) }
+                ui.runOnIdle {
+                    vm.setLocationMode(WorkReportLocationMode.MANUAL)
+                    vm.onTipRabotyChange("Lab")
+                    vm.onKvartalChange("12")
+                }
+                ui.onNodeWithText("Отправить отчёт").performScrollTo().performClick()
+                ui.waitUntil(20000) { vm.uiState.value.submitted }
+                check(store.list().isEmpty())
+            }
+            "crash" -> {
+                val source = File(app.cacheDir, "source.jpg")
+                source.writeBytes(ByteArray(65536) { 42 })
+                ui.runOnIdle {
+                    BreakdownViewModel(app).apply {
+                        onDetailTextChange("Test")
+                        onPhotoPicked(Uri.fromFile(source))
+                        submit()
+                    }
+                }
+                Thread.sleep(7000)
+                error("Остановка не произошла")
+            }
+            "inspect" -> {
+                val rows = store.list()
+                val expected = InstrumentationRegistry.getArguments().getString("count")!!.toInt()
+                check(rows.size == expected)
+                rows.forEach { check(File(it.photoLocalPath!!).readBytes().contentEquals(ByteArray(65536) { 42 })) }
             }
             else -> error("Этап не указан")
         }

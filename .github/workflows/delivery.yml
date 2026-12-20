@@ -45,6 +45,7 @@ jobs:
           gradle-version: '8.7'
           cache-disabled: true
       - run: |
+          test ! -e keystore
           DELIVERY=yes bash full-lab/build.sh
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -53,4 +54,5 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
+          emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back emulated -camera-front none
           script: bash full-lab/delivery.sh

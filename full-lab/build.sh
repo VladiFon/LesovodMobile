@@ -19,7 +19,10 @@ for path in $paths; do
  cp "$root/full-lab/Probe.kt" app/src/androidTest/java/lab/
  if [ "$path" = . ]; then sed -i 's/versionCode = 39/versionCode = 40/' app/build.gradle.kts; fi
  if [ "${DELIVERY:-}" = yes ]; then
+   python full-lab/faults.py
    cp full-lab/Delivery.kt app/src/androidTest/java/lab/
+   cp full-lab/Camera.kt app/src/androidTest/java/lab/
+   sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' app/src/main/AndroidManifest.xml
    cat >>app/build.gradle.kts <<'GRADLE'
 
 dependencies {

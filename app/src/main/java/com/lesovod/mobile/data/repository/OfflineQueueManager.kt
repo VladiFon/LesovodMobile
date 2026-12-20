@@ -69,7 +69,7 @@ class OfflineQueueManager private constructor(context: Context) {
     private fun visible(): List<PendingAction> {
         val employee = owner()
         return store.list().filter { MobileOperation.belongs(it.owner, employee) &&
-            (it.primary == null || it.primary == ServerConfig.osnovnoy) }
+            it.primary == ServerConfig.osnovnoy }
     }
     private val _pending = MutableStateFlow(try { visible() } catch (e: QueueBlocked) {
         blocked.value = true
@@ -259,7 +259,7 @@ class OfflineQueueManager private constructor(context: Context) {
         store.add(
             PendingAction(
                 id = id,
-                primary = MobileOperation.origin(),
+                primary = MobileOperation.origin()?.takeIf { it.isNotBlank() } ?: throw QueueBlocked(),
                 owner = MobileOperation.boundOwner()?.takeIf { it.isNotBlank() } ?: throw QueueBlocked(),
                 type = type,
                 createdAt = System.currentTimeMillis(),
@@ -297,7 +297,7 @@ class OfflineQueueManager private constructor(context: Context) {
                 for (action in queue) {
                     val user = sessions.session.value ?: break
                     if (!MobileOperation.belongs(action.owner, user.appIdentity) || MobileOperation.busy(action.id)) continue
-                    val primary = action.primary ?: ServerConfig.osnovnoy
+                    val primary = action.primary ?: continue
                     if (primary != ServerConfig.osnovnoy) continue
                     if (store.list().none { it.id == action.id }) continue
                     val outcome = withContext(MobileOperation.context(action.id) + MobileOperation.server(primary) + MobileOperation.bind(user.appIdentity, user.token)) { process(action) }
