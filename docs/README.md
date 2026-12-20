@@ -13,7 +13,7 @@
 
 ## Безопасная работа
 
-См. [правила агента](AGENTS.md) и [контракт сервера](https://github.com/VladiFon/Lesovod_pom/blob/cafe6900/API_CONTRACT.md). Описание модулей сохранено из [раннего README](https://github.com/VladiFon/LesovodMobile/blob/9448e52/README.md). Перед переносом изменений №48 сверить обе версии вручную.
+См. [правила агента](../AGENTS.md) и [контракт сервера](https://github.com/VladiFon/Lesovod_pom/blob/cafe6900/API_CONTRACT.md). Описание модулей сохранено из [раннего README](https://github.com/VladiFon/LesovodMobile/blob/9448e52/README.md). При работе с №48 учитывать, что обычная сборка debug может использовать общий ключ. Для проверки не использовать основной и запасной рабочие адреса приложения.
 
 Для испытаний использовать облачную изоляцию, JDK 17, Gradle 8.7, отдельный тестовый сервер и искусственные учётные записи. Задачи проверки — :app:testDebugUnitTest и :kubaturnik:testDebugUnitTest. Проверять настройки подписи до запуска Gradle. Даже debug использует заданную конфигурацию. Для эмулятора нужен независимый тестовый ключ и чистая среда без рабочих ключей.
 
