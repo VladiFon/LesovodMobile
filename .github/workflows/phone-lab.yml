@@ -1,0 +1,247 @@
+name: Лесовод LAB 39 и 40
+'on':
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pair:
+    if: github.ref == 'refs/heads/main' && github.repository == 'VladiFon/LesovodMobile'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7723494e206be5dd77e3ba3884b52b9cfc50ed38
+          path: v39
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /app/src/main/
+            /app/build.gradle.kts
+            /build.gradle.kts
+            /settings.gradle.kts
+            /gradle.properties
+      - uses: actions/checkout@v4
+        with:
+          ref: 0c64b674ce8351b595a1aebf1a54f3948ac24a7c
+          path: v40
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /app/src/main/
+            /app/build.gradle.kts
+            /build.gradle.kts
+            /settings.gradle.kts
+            /gradle.properties
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+          cache-disabled: true
+      - name: Изолировать обе временные копии
+        shell: bash
+        run: |
+          set -euo pipefail
+          for n in 39 40; do
+            cd v$n
+            test ! -e keystore
+            sed -i '/include(":kubaturnik")/d' settings.gradle.kts
+            sed -i '/^    signingConfigs {/,/^    }/d
+            /applicationId =/a\        applicationIdSuffix = ".lab"\n        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+            s/versionCode = 39/versionCode = '"$n"'/
+            /abiFilters/c\            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            ' app/build.gradle.kts
+            ! grep -Eq 'storeFile|storePassword|keyPassword' app/build.gradle.kts || exit 1
+            cat >> app/build.gradle.kts <<'KTS'
+
+          dependencies {
+              androidTestImplementation("androidx.test:runner:1.6.2")
+              androidTestImplementation("androidx.test.ext:junit:1.2.1")
+          }
+          KTS
+            sed -i '/INSTALL_PACKAGES/d;s/android:allowBackup="true"/android:allowBackup="false"/' app/src/main/AndroidManifest.xml
+            sed -i 's/>Лесовод</>Лесовод LAB '"$n"'</' app/src/main/res/values/strings.xml
+            mkdir -p app/src/main/res/xml
+            sed -i 's/<application$/<application android:networkSecurityConfig="@xml\/lab_network"/' app/src/main/AndroidManifest.xml
+            cat > app/src/main/res/xml/lab_network.xml <<'XML'
+          <network-security-config>
+              <base-config cleartextTrafficPermitted="false"/>
+              <domain-config cleartextTrafficPermitted="true"><domain>127.0.0.1</domain></domain-config>
+          </network-security-config>
+          XML
+            root=app/src/main/java/com/lesovod/mobile
+            sed -i 's/lp\.lesovodapipom\.store/127.0.0.1:18092/g' "$root/ui/components/OrganizaciiCard.kt"
+            sed -i 's/MapView(ctx).apply {/MapView(ctx).apply { setUseDataConnection(false)/
+            s/MapTileProviderBasic(ctx, EsriLabelsTileSource)/MapTileProviderBasic(ctx, EsriLabelsTileSource).apply { setUseDataConnection(false) }/' "$root/ui/map/ForestMapView.kt"
+            cat > "$root/data/network/ServerConfig.kt" <<'KT'
+          package com.lesovod.mobile.data.network
+          import okhttp3.Interceptor
+          import kotlinx.coroutines.flow.MutableStateFlow
+          import kotlinx.coroutines.flow.asStateFlow
+
+          object ServerConfig {
+              const val PLACEHOLDER = "http://127.0.0.1:18092/"
+              val osnovnoy = PLACEHOLDER
+              val zapasnoy: String? = null
+              val active = MutableStateFlow(PLACEHOLDER).asStateFlow()
+              fun init(context: android.content.Context) {}
+              fun baseUrl() = PLACEHOLDER
+              fun normalize(raw: String?) = raw?.takeIf { it == PLACEHOLDER }
+              fun save(osnovnoyRaw: String, zapasnoyRaw: String): String? = "Адрес стенда фиксирован"
+              suspend fun proverit(raw: String): String? = "Только стенд USB"
+              val rewriteInterceptor = Interceptor { chain ->
+                  val u = chain.request().url
+                  if (u.scheme != "http" || u.host != "127.0.0.1" || u.port != 18092 ||
+                      u.username.isNotEmpty() || u.password.isNotEmpty()) throw java.io.IOException("LAB_ONLY")
+                  chain.proceed(chain.request())
+              }
+              fun client() = okhttp3.OkHttpClient.Builder()
+                  .proxy(java.net.Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false)
+                  .addInterceptor(rewriteInterceptor)
+          }
+          KT
+            for f in network/NetworkModule izdanie/Izdanie update/AppUpdateManager voice/VoskModelManager; do
+              sed -i 's/OkHttpClient.Builder()/com.lesovod.mobile.data.network.ServerConfig.client()/g' "$root/data/$f.kt"
+            done
+            test "$(grep -rhF 'ServerConfig.client()' "$root" | wc -l)" = 4
+            ! grep -riEq 'lesovodapipom|lesovod\.server' app/src/main || exit 1
+            mkdir -p app/src/androidTest/java/lab
+            cat > app/src/androidTest/java/lab/Isolation.kt <<'KT'
+          package lab
+          import androidx.test.platform.app.InstrumentationRegistry
+          import com.lesovod.mobile.data.network.NetworkModule
+          import com.lesovod.mobile.data.network.ServerConfig
+          import okhttp3.Request
+          import org.junit.Test
+          class Isolation {
+              @Test fun probe() {
+                  val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+                  val n = InstrumentationRegistry.getArguments().getString("v")!!
+                  val bad = "http://127.0.0.1:18093/"
+                  val prefs = ctx.getSharedPreferences("lesovod_server", 0)
+                  if (n == "40") check(prefs.getString("active", null) == bad)
+                  check(prefs.edit().putString("osnovnoy",bad).putString("zapasnoy",bad).putString("active",bad).commit())
+                  ServerConfig.init(ctx)
+                  check(ServerConfig.save(bad,bad) != null && ServerConfig.normalize(bad) == null)
+                  check(ServerConfig.zapasnoy == null && ServerConfig.baseUrl() == "http://127.0.0.1:18092/")
+                  val c = NetworkModule.httpClient
+                  fun get(url: String) = c.newCall(Request.Builder().url(url).build()).execute()
+                  for (url in listOf(bad, "https://outside.invalid/", "http://192.0.2.1/")) {
+                      val e = runCatching { get(url).close() }.exceptionOrNull()
+                      check(e is java.io.IOException && e.message == "LAB_ONLY")
+                  }
+                  get(ServerConfig.baseUrl()+"ok"+n).use { check(it.body!!.string() == "LAB"+n) }
+                  get(ServerConfig.baseUrl()+"redirect"+n).use { check(it.code == 302) }
+              }
+          }
+          KT
+            cd ..
+          done
+      - name: Собрать и проверить файлы
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_USER_HOME="$RUNNER_TEMP/lab/.android" ANDROID_SDK_HOME="$RUNNER_TEMP/lab"
+          mkdir -p "$ANDROID_USER_HOME" bundle
+          export JAVA_TOOL_OPTIONS="-Duser.home=$RUNNER_TEMP/lab"
+          export GRADLE_USER_HOME="$RUNNER_TEMP/lab/gradle"
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          for n in 39 40; do
+            (cd v$n && gradle --no-daemon --max-workers 2 :app:assembleDebug :app:assembleDebugAndroidTest)
+            a="bundle/Lab-$n.apk"
+            cp "v$n/app/build/outputs/apk/debug/app-debug.apk" "$a"
+            "$tools/aapt" dump badging "$a" > "badging$n"
+            grep -F "package: name='com.lesovod.mobile.lab' versionCode='$n'" "badging$n"
+            grep '^native-code:' "badging$n" | grep arm64-v8a | grep x86_64
+            "$tools/apksigner" verify --print-certs "$a" | grep 'certificate SHA-256 digest:' > "cert$n"
+            test "$(wc -l < cert$n)" = 1
+            python3 - "$a" <<'PY'
+          import sys,re,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert not z.testzip()
+              local=False
+              for name in z.namelist():
+                  assert not name.lower().endswith(('.jks','.db','.sqlite','.sqlite3','.key','.pem','.p12','.keystore','.env','.bak'))
+                  raw=z.read(name)
+                  assert not re.search(rb'gh[pousr]_[a-zA-Z0-9]{36}|AKIA[A-Z0-9]{16}|AIza[\w-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----|SQLite format 3\x00',raw)
+                  data=raw.lower().replace(b'\0',b'')
+                  assert not any(s in data for s in (b'lesovodapipom',b'lesovod.server'))
+                  local |= b'127.0.0.1:18092' in data
+              assert local
+          PY
+          done
+          cmp cert39 cert40
+          cat cert39 >> "$GITHUB_STEP_SUMMARY"
+          (cd bundle && sha256sum *.apk | tee SHA256SUMS) >> "$GITHUB_STEP_SUMMARY"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          cat > listener.py <<'PY'
+          from http.server import BaseHTTPRequestHandler,HTTPServer
+          import threading
+          class Lab(BaseHTTPRequestHandler):
+              def do_GET(self):
+                  with open('requests.log','a') as f: print(self.server.server_port,self.path,file=f)
+                  if self.path.startswith('/redirect'):
+                      self.send_response(302)
+                      self.send_header('Location','http://127.0.0.1:18093/trap')
+                      self.end_headers()
+                  else:
+                      self.send_response(200)
+                      self.end_headers()
+                      self.wfile.write(('LAB'+self.path[-2:]).encode())
+          trap=HTTPServer(('127.0.0.1',18093),Lab)
+          threading.Thread(target=trap.serve_forever,daemon=True).start()
+          HTTPServer(('127.0.0.1',18092),Lab).serve_forever()
+          PY
+          cat > check.sh <<'SH'
+          set -euo pipefail
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell settings put global airplane_mode_on 1
+          python3 listener.py &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          adb reverse tcp:18092 tcp:18092
+          adb reverse tcp:18093 tcp:18093
+          for n in 39 40; do
+            adb install -r "bundle/Lab-$n.apk"
+            adb install -r v$n/app/build/outputs/apk/androidTest/debug/*.apk
+            adb shell am instrument -w -e class lab.Isolation -e v "$n" com.lesovod.mobile.lab.test/androidx.test.runner.AndroidJUnitRunner | tee "result$n"
+            grep -F 'OK (1 test)' "result$n"
+            grep -Fx "18092 /ok$n" requests.log
+            grep -Fx "18092 /redirect$n" requests.log
+          done
+          if grep -q '^18093 ' requests.log; then exit 1; fi
+          echo 'Обе версии прошли проверку сети и обновления. Ловушка не получила запросов.' >> "$GITHUB_STEP_SUMMARY"
+          touch passed
+          SH
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: bash check.sh
+      - name: Проверить комплект
+        run: |
+          test -f passed
+          cd bundle
+          sha256sum -c SHA256SUMS
+          cat > README.txt <<'TXT'
+          Только отдельный тестовый телефон без рабочих данных и учётных записей.
+          Установите Lab-39.apk, затем Lab-40.apk поверх неё без удаления приложения.
+          Используйте только учебные данные. Адрес фиксирован. Для работы с сервером
+          специалист подключает по USB изолированный ПК с учебным сервером на порту 18091
+          и выполняет adb reverse tcp:18092 tcp:18091. Не направляйте порт на рабочий сервер.
+          TXT
+          cat ../cert39 >> README.txt
+          test "$(ls -A | LC_ALL=C sort | xargs)" = "Lab-39.apk Lab-40.apk README.txt SHA256SUMS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lesovod-LAB
+          path: bundle/
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
