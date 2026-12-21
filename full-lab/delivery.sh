@@ -64,12 +64,12 @@ probe login
 adb reverse --remove tcp:18092
 adb shell run-as "$pkg" mkdir -p files
 count=0
-for point in after_replace before_photo partial_photo synced_photo before_queue before_replace before_work; do
+for point in after_replace before_photo partial_photo synced_photo before_commit after_draft before_replace before_work; do
   adb shell "run-as $pkg sh -c 'echo $point > files/fault'"
   adb shell am instrument -w -e class lab.Delivery -e phase crash "$pkg.test/androidx.test.runner.AndroidJUnitRunner" >crash.log || true
   test "$(adb shell run-as "$pkg" cat files/hit | tr -d '\r')" = "$point"
   adb shell "run-as $pkg sh -c 'echo off > files/fault'"
-  if [[ "$point" = after_replace || "$point" = before_work ]]; then count=$((count+1)); fi
+  count=$((count+1))
   probe inspect "$count"
   echo "PASS $point"
 done

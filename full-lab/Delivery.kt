@@ -103,7 +103,17 @@ class Delivery {
                 val rows = store.list()
                 val expected = InstrumentationRegistry.getArguments().getString("count")!!.toInt()
                 check(rows.size == expected)
-                rows.forEach { check(File(it.photoLocalPath!!).readBytes().contentEquals(ByteArray(65536) { 42 })) }
+                check(rows.map { it.id }.distinct().size == expected)
+                rows.forEach {
+                    check(it.payload.contains("Test") && it.owner == session.session.value?.appIdentity)
+                    val source = if (it.unfinished) File(Uri.parse(it.source1!!).path!!) else File(it.photoLocalPath!!)
+                    check(source.readBytes().contentEquals(ByteArray(65536) { 42 }))
+                }
+                if (expected == 8) {
+                    runBlocking { com.lesovod.mobile.data.repository.OfflineQueueManager.getInstance(app).deliver() }
+                    check(store.list().size == expected)
+                    check(!store.list().first().unfinished)
+                }
             }
             else -> error("Этап не указан")
         }

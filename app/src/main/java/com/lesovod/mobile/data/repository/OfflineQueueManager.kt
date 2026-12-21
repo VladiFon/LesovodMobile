@@ -73,8 +73,7 @@ class OfflineQueueManager private constructor(context: Context) {
         val employee = owner()
         val rows = store.list()
         _unassigned.value = rows.any { it.owner.isNullOrBlank() || it.primary.isNullOrBlank() }
-        return rows.filter { MobileOperation.belongs(it.owner, employee) &&
-            it.primary == ServerConfig.osnovnoy }
+        return rows.filter { it.matches(employee, ServerConfig.osnovnoy) }
     }
     private val _pending = MutableStateFlow(try { visible() } catch (e: QueueBlocked) {
         blocked.value = true
@@ -149,18 +148,16 @@ class OfflineQueueManager private constructor(context: Context) {
         lesokulturyUchastokId: Int? = null,
     ) {
         val id = MobileOperation.id()
-        val localPhotoPath = photoUri?.let { copyUriToLocalFile(it) }
         val payload = PendingReportPayload(
             tipRaboty, kvartal, vydels, opisanie, uploadedPhotoPath, lat, lon, delyankaId, lesokulturyUchastokId,
         )
-        enqueue(id, PendingActionType.REPORT, json.encodeToString(payload), localPhotoPath)
+        prepare(id, PendingActionType.REPORT, json.encodeToString(payload), photoUri)
     }
 
     suspend fun enqueueBreakdown(detailText: String, photoUri: Uri?, uploadedPhotoPath: String?) {
         val id = MobileOperation.id()
-        val localPhotoPath = photoUri?.let { copyUriToLocalFile(it) }
         val payload = PendingBreakdownPayload(detailText, uploadedPhotoPath)
-        enqueue(id, PendingActionType.BREAKDOWN, json.encodeToString(payload), localPhotoPath)
+        prepare(id, PendingActionType.BREAKDOWN, json.encodeToString(payload), photoUri)
     }
 
     fun enqueueAttendance(status: AttendanceStatus, lat: Double?, lon: Double?) {
@@ -200,16 +197,14 @@ class OfflineQueueManager private constructor(context: Context) {
         uploadedPhotoPath: String?,
     ) {
         val id = MobileOperation.id()
-        val localPhotoPath = photoUri?.let { copyUriToLocalFile(it) }
         val payload = PendingGeoNotePayload(lat, lon, noteText, kategoriya, uploadedPhotoPath)
-        enqueue(id, PendingActionType.GEO_NOTE, json.encodeToString(payload), localPhotoPath)
+        prepare(id, PendingActionType.GEO_NOTE, json.encodeToString(payload), photoUri)
     }
 
     /** Проба на карте без сети — уйдёт на сервер сама; фото ориентира копируется к себе, как у меток. */
     suspend fun enqueueKartaProba(request: KartaProbaCreateRequest, photoUri: Uri?) {
         val id = MobileOperation.id()
-        val localPhotoPath = photoUri?.let { copyUriToLocalFile(it) }
-        enqueue(id, PendingActionType.KARTA_PROBA, json.encodeToString(PendingKartaProbaPayload(request)), localPhotoPath)
+        prepare(id, PendingActionType.KARTA_PROBA, json.encodeToString(PendingKartaProbaPayload(request)), photoUri)
     }
 
     fun enqueueNote(text: String, recipientId: Int?) {
@@ -237,8 +232,6 @@ class OfflineQueueManager private constructor(context: Context) {
         uploadedFotoStolbProby: String? = null,
     ) {
         val id = MobileOperation.id()
-        val localPath1 = fotoStolbDelyankiUri?.let { copyUriToLocalFile(it) }
-        val localPath2 = fotoStolbProbyUri?.let { copyUriToLocalFile(it) }
         val payload = PendingProbaPayload(
             kvartal = kvartal,
             vydel = vydel,
@@ -251,33 +244,48 @@ class OfflineQueueManager private constructor(context: Context) {
             fotoStolbDelyankiPath = uploadedFotoStolbDelyanki,
             fotoStolbProbyPath = uploadedFotoStolbProby,
         )
-        enqueue(id, PendingActionType.PROBA, json.encodeToString(payload), localPath1, localPath2)
+        prepare(id, PendingActionType.PROBA, json.encodeToString(payload), fotoStolbDelyankiUri, fotoStolbProbyUri)
     }
 
-    private fun enqueue(
-        id: String,
-        type: PendingActionType,
-        payload: String,
-        photoLocalPath: String?,
-        photoLocalPath2: String? = null,
-    ) {
-        store.add(
-            PendingAction(
-                id = id,
-                primary = MobileOperation.origin()?.takeIf { it.isNotBlank() } ?: throw QueueBlocked(),
-                owner = MobileOperation.boundOwner()?.takeIf { it.isNotBlank() } ?: throw QueueBlocked(),
-                type = type,
-                createdAt = System.currentTimeMillis(),
-                payload = payload,
-                photoLocalPath = photoLocalPath,
-                photoLocalPath2 = photoLocalPath2,
-            ),
+    private fun enqueue(id: String, type: PendingActionType, payload: String, first: Uri?, second: Uri? = null): PendingAction {
+        val action = PendingAction(
+            id = id, type = type, payload = payload, createdAt = System.currentTimeMillis(),
+            primary = MobileOperation.origin()?.takeIf { it.isNotBlank() } ?: throw QueueBlocked(),
+            owner = MobileOperation.boundOwner()?.takeIf { it.isNotBlank() } ?: throw QueueBlocked(),
+            source1 = first?.toString(), source2 = second?.toString(),
         )
+        store.add(action)
+        if (!action.unfinished) scheduled()
+        return action
+    }
+
+    private suspend fun prepare(id: String, type: PendingActionType, payload: String, first: Uri?, second: Uri? = null) {
+        val draft = enqueue(id, type, payload, first, second)
+        if (draft.unfinished) {
+            finishPhotos(draft)
+            scheduled()
+        }
+    }
+
+    private suspend fun finishPhotos(draft: PendingAction): PendingAction {
+        var row = draft
+        draft.source1?.let {
+            row = row.copy(photoLocalPath = copyUriToLocalFile(Uri.parse(it)), source1 = null)
+            store.update(row)
+        }
+        draft.source2?.let {
+            row = row.copy(photoLocalPath2 = copyUriToLocalFile(Uri.parse(it)), source2 = null)
+            store.update(row)
+        }
+        return row
+    }
+
+    private fun scheduled() {
         _pending.value = visible()
         QueueDeliveryWorker.schedule(appContext)
     }
 
-    private suspend fun copyUriToLocalFile(uri: Uri): String? = withContext(Dispatchers.IO) {
+    private suspend fun copyUriToLocalFile(uri: Uri): String = withContext(Dispatchers.IO) {
         runCatching {
             val dir = File(appContext.filesDir, "pending_photos").apply { mkdirs() }
             val suffix = when (appContext.contentResolver.getType(uri)) {
@@ -305,11 +313,19 @@ class OfflineQueueManager private constructor(context: Context) {
                     val primary = action.primary ?: continue
                     if (primary != ServerConfig.osnovnoy) continue
                     if (store.list().none { it.id == action.id }) continue
-                    val outcome = withContext(MobileOperation.context(action.id) + MobileOperation.server(primary) + MobileOperation.bind(user.appIdentity, user.token)) { process(action) }
+                    val ready = try {
+                        if (action.unfinished) finishPhotos(action) else action
+                    } catch (_: QueueBlocked) {
+                        store.failed(action.id, "Черновик сохранён. Не удалось прочитать фото. Не очищайте данные.")
+                        _pending.value = visible()
+                        continue
+                    }
+                    if (sessions.session.value != user || primary != ServerConfig.osnovnoy) continue
+                    val outcome = withContext(MobileOperation.context(action.id) + MobileOperation.server(primary) + MobileOperation.bind(user.appIdentity, user.token)) { process(ready) }
                     when (outcome) {
                         FlushOutcome.Sent -> {
-                            acknowledge(action)
-                            if (action.owner == owner()) _completed.emit(action)
+                            acknowledge(ready)
+                            if (action.owner == owner()) _completed.emit(ready)
                         }
                         FlushOutcome.StillOffline -> {
                             return@withLock

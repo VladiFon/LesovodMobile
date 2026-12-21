@@ -33,6 +33,27 @@ class QueueSafetyTest {
         assertTrue(store().list().isEmpty())
     }
 
+    @Test fun interruptedFirstCommit() {
+        val draft = item.copy(id="new", owner="app:1", primary="A", source1="uri1", source2="uri2", photoLocalPath=null)
+        val q = PendingActionStore(tmp.root,{raw}) { from,to ->
+            if (to.name=="current") throw IOException("stop")
+            Files.move(from.toPath(),to.toPath())
+        }
+        assertThrows(QueueBlocked::class.java) { q.add(draft) }
+        assertEquals(listOf(item,draft),store().list())
+        assertFalse(item.matches("app:1","A"))
+        assertFalse(draft.matches("app:2","A"))
+        assertFalse(draft.matches("app:1","B"))
+        assertTrue(draft.matches("app:1","A"))
+        val half = draft.copy(source1=null,photoLocalPath="one")
+        store().update(half)
+        assertTrue(store().list().last().unfinished)
+        val done = half.copy(source2=null,photoLocalPath2="two")
+        store().update(done)
+        assertEquals(listOf(item,done),store().list())
+        assertFalse(done.unfinished)
+    }
+
     @Test fun truncatedLegacy() {
         val broken = raw.dropLast(1)
         val q = PendingActionStore(tmp.root,{broken})

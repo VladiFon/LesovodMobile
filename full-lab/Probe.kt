@@ -30,7 +30,7 @@ class Probe {
                 }
             }
             for (i in 1..100) {
-                if (store.list().isNotEmpty()) break
+                if (store.list().singleOrNull()?.photoLocalPath != null) break
                 Thread.sleep(100)
             }
             check(store.list().single().owner == "app:1")
