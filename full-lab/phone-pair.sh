@@ -7,7 +7,7 @@ git merge-base --is-ancestor "$base" HEAD
 out=$(mktemp -d "$PWD/../phone-pair.XXXXXX")
 lab=$(mktemp -d)
 trap 'rm -rf -- "$lab"' EXIT
-export ANDROID_USER_HOME="$lab/android" ANDROID_SDK_HOME="$lab"
+export ANDROID_USER_HOME="$lab/.android" ANDROID_SDK_HOME="$lab"
 export JAVA_TOOL_OPTIONS="-Duser.home=$lab"
 export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
 tools="$ANDROID_HOME/build-tools/34.0.0"
@@ -30,7 +30,7 @@ for n in 39 40; do
       /val rewriteInterceptor = Interceptor { chain ->/a\        if (osnovnoy != DEFAULT_OSNOVNOY || _active.value != DEFAULT_OSNOVNOY || zapasnoy != null || chain.request().url.host != "lesovod.server") throw IOException("Только стенд USB")
     ' "$cfg"
     grep -q 'Только стенд USB' "$cfg"
-    gradle --offline --no-daemon --max-workers 2 :app:assembleDebug
+    gradle --stacktrace --offline --no-daemon --max-workers 2 :app:assembleDebug
     apk="$out/Lab-$n.apk"
     cp app/build/outputs/apk/debug/app-debug.apk "$apk"
     "$tools/aapt" dump badging "$apk" >badging
