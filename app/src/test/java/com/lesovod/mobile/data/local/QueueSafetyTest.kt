@@ -33,6 +33,27 @@ class QueueSafetyTest {
         assertTrue(store().list().isEmpty())
     }
 
+    @Test fun interruptedFirstCommit() {
+        val draft = item.copy(id="new", owner="app:1", primary="A", source1="uri1", source2="uri2", photoLocalPath=null)
+        val q = PendingActionStore(tmp.root,{raw}) { from,to ->
+            if (to.name=="current") throw IOException("stop")
+            Files.move(from.toPath(),to.toPath())
+        }
+        assertThrows(QueueBlocked::class.java) { q.add(draft) }
+        assertEquals(listOf(item,draft),store().list())
+        assertFalse(item.matches("app:1","A"))
+        assertFalse(draft.matches("app:2","A"))
+        assertFalse(draft.matches("app:1","B"))
+        assertTrue(draft.matches("app:1","A"))
+        val half = draft.copy(source1=null,photoLocalPath="one")
+        store().update(half)
+        assertTrue(store().list().last().unfinished)
+        val done = half.copy(source2=null,photoLocalPath2="two")
+        store().update(done)
+        assertEquals(listOf(item,done),store().list())
+        assertFalse(done.unfinished)
+    }
+
     @Test fun truncatedLegacy() {
         val broken = raw.dropLast(1)
         val q = PendingActionStore(tmp.root,{broken})
@@ -93,6 +114,48 @@ class QueueSafetyTest {
             assertNotEquals(key,request("photo"))
             assertNotEquals(request("photo"),withContext(MobileOperation.secondPhoto()) { request("photo") })
             assertNotEquals(key,withContext(MobileOperation.context("other")) { request("reports") })
+        }
+    }
+
+    @Test fun isolation() = runBlocking<Unit> {
+        assertFalse(MobileOperation.belongs(null, "app:1"))
+        assertFalse(MobileOperation.belongs("app:1", null))
+        assertFalse(MobileOperation.belongs("app:1", "app:2"))
+        assertTrue(MobileOperation.belongs("app:1", "app:1"))
+        withContext(MobileOperation.context("report") + MobileOperation.bind("app:1","test1")) {
+            val factory = MobileOperation.factory(OkHttpClient())
+            val request = Request.Builder().url("http://127.0.0.1/api/bot/reports")
+                .header("Authorization","Bearer test2").post("{}".toRequestBody()).build()
+            assertThrows(IOException::class.java) { factory.newCall(request) }
+        }
+    }
+
+    @Test fun fallback() {
+        val config = com.lesovod.mobile.data.network.ServerConfig
+        val loop = java.net.InetAddress.getByName("127.0.0.1")
+        java.net.ServerSocket(0,1,loop).use { server ->
+            server.soTimeout = 5000
+            val offline = java.net.ServerSocket(0,1,loop).use { it.localPort }
+            val reserve = "http://127.0.0.1:${server.localPort}/"
+            assertNull(config.save("http://127.0.0.1:$offline/", reserve))
+            val task = java.util.concurrent.FutureTask {
+                server.accept().use { socket ->
+                    socket.soTimeout = 3000
+                    val lines = socket.getInputStream().bufferedReader()
+                    val path = lines.readLine()
+                    while (!lines.readLine().isNullOrEmpty()) Unit
+                    Thread.sleep(300)
+                    socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK".toByteArray())
+                    path
+                }
+            }
+            Thread(task).start()
+            val client = OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
+                .addInterceptor(config.rewriteInterceptor).build()
+            val req = Request.Builder().url(config.PLACEHOLDER+"api/health").build()
+            client.newCall(req).execute().use { assertEquals("OK",it.body?.string()) }
+            assertEquals("GET /api/health HTTP/1.1",task.get())
+            assertEquals(reserve,config.baseUrl())
         }
     }
 }

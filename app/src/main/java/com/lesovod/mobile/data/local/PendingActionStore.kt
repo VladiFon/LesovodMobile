@@ -40,7 +40,16 @@ class PendingActionStore internal constructor(
         return items
     }
 
+    // Только добавление. После сбоя до замены current повторяем уже проверенную запись.
+    private val staged = File(dir, "adding")
     private fun read(): List<PendingAction> {
+        if (staged.exists()) {
+            val text = staged.readText()
+            val raw = text.substringAfter('\n')
+            require(text.substringBefore('\n') == checksum(raw))
+            decode(raw)
+            replace(staged, current)
+        }
         if (!current.exists()) {
             // Не подменяем утраченное текущее состояние старой очередью.
             if (backup.exists() || File(dir,"initialized").exists()) throw QueueBlocked()
@@ -69,19 +78,19 @@ class PendingActionStore internal constructor(
 
     fun list(): List<PendingAction> = locked { read() }
 
-    private fun change(edit: (List<PendingAction>) -> List<PendingAction>) = locked {
+    private fun change(adding: Boolean = false, edit: (List<PendingAction>) -> List<PendingAction>) = locked {
         val items = edit(read())
         val raw = json.encodeToString(items)
         check(decode(raw) == items)
         check(dir.isDirectory || dir.mkdirs())
         if (current.exists()) atomic(backup,current.readText())
-        atomic(current,checksum(raw) + "\n" + raw)
+        atomic(if (adding) staged else current,checksum(raw) + "\n" + raw)
         check(read() == items)
         val mark = File(dir,"initialized")
         if (!mark.exists()) atomic(mark,"1")
     }
 
-    fun add(action: PendingAction) = change { it + action }
+    fun add(action: PendingAction) = change(true) { it + action }
     fun update(action: PendingAction) = change { items ->
         require(items.any { it.id == action.id })
         items.map { if (it.id == action.id) action else it }

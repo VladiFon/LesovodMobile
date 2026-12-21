@@ -49,13 +49,13 @@ class BreakdownViewModel(application: Application) : AndroidViewModel(applicatio
 
         _uiState.value = state.copy(isSubmitting = true, error = null)
         viewModelScope.launchMobile() launch@ {
+            queueManager.enqueueBreakdown(state.detailText.trim(), photoUri = state.photoUri, uploadedPhotoPath = null)
             var photoPath: String? = null
             val uri = state.photoUri
             if (uri != null) {
-                val uploadResult = repository.uploadPhoto(getApplication<Application>(), uri)
+                val uploadResult = queueManager.uploadSaved()
                 val uploadError = uploadResult.exceptionOrNull()
                 if (uploadError is ConnectivityException) {
-                    queueManager.enqueueBreakdown(state.detailText.trim(), photoUri = uri, uploadedPhotoPath = null)
                     _uiState.value = BreakdownUiState(queuedOffline = true)
                     return@launch
                 }
@@ -69,10 +69,9 @@ class BreakdownViewModel(application: Application) : AndroidViewModel(applicatio
                 photoPath = uploadResult.getOrNull()
             }
 
-            val result = repository.submitBreakdown(state.detailText.trim(), photoPath)
+            val result = queueManager.confirm(repository.submitBreakdown(state.detailText.trim(), photoPath))
             val error = result.exceptionOrNull()
             if (error is ConnectivityException) {
-                queueManager.enqueueBreakdown(state.detailText.trim(), photoUri = null, uploadedPhotoPath = photoPath)
                 _uiState.value = BreakdownUiState(queuedOffline = true)
                 return@launch
             }

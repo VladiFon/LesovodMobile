@@ -29,7 +29,14 @@ data class PendingAction(
     val attempts: Int = 0,
     val lastError: String? = null,
     val owner: String? = null,
-)
+    val primary: String? = null,
+    val source1: String? = null,
+    val source2: String? = null,
+) {
+    val unfinished get() = source1 != null || source2 != null
+    fun matches(employee: String?, server: String) =
+        !owner.isNullOrBlank() && owner == employee && server.isNotBlank() && primary == server
+}
 
 @Serializable
 data class PendingReportPayload(

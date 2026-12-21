@@ -85,11 +85,11 @@ class TasksViewModel(application: Application) : AndroidViewModel(application) {
     fun completeTask(id: Int) {
         _uiState.value = _uiState.value.copy(completingId = id, error = null)
         viewModelScope.launchMobile() launch@ {
-            val result = repository.completeWorkPlanItem(id)
+            val item = _uiState.value.items.firstOrNull { it.id == id }
+            queueManager.enqueueTaskComplete(id, item?.lesnichestvo, item?.kvartal, item?.vydel)
+            val result = queueManager.confirm(repository.completeWorkPlanItem(id))
             val error = result.exceptionOrNull()
             if (error is ConnectivityException) {
-                val item = _uiState.value.items.firstOrNull { it.id == id }
-                queueManager.enqueueTaskComplete(id, item?.lesnichestvo, item?.kvartal, item?.vydel)
                 _uiState.value = _uiState.value.copy(completingId = null)
                 return@launch
             }

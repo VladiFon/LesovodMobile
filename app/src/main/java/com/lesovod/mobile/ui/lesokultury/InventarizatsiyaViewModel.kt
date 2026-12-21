@@ -253,9 +253,9 @@ class InventarizatsiyaViewModel(application: Application) : AndroidViewModel(app
                 rezultaty = state.rezultatyItog.toRezultatyIn(),
                 god = state.god,
             )
-            val result = repository.submitInventarizatsiya(uchastok.id, request)
+            queueManager.enqueueLesokultury(PendingLesokulturyPayload(uchastok.id, inventarizatsiya = request))
+            val result = queueManager.confirm(repository.submitInventarizatsiya(uchastok.id, request))
             if (result.exceptionOrNull() is ConnectivityException) {
-                queueManager.enqueueLesokultury(PendingLesokulturyPayload(uchastok.id, inventarizatsiya = request))
                 _uiState.value = _uiState.value.copy(isSubmitting = false, queuedOffline = true)
                 return@launch
             }

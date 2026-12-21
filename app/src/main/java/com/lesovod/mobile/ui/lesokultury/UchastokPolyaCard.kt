@@ -78,9 +78,9 @@ class UchastokPolyaViewModel(application: Application) : AndroidViewModel(applic
     fun save(uchastokId: Int, request: UchastokPolyaRequest) {
         _state.value = PolyaSaveState.Saving
         viewModelScope.launchMobile() launch@ {
-            val result = repository.updateUchastokPolya(uchastokId, request)
+            queueManager.enqueueLesokultury(PendingLesokulturyPayload(uchastokId, polya = request))
+            val result = queueManager.confirm(repository.updateUchastokPolya(uchastokId, request))
             if (result.exceptionOrNull() is ConnectivityException) {
-                queueManager.enqueueLesokultury(PendingLesokulturyPayload(uchastokId, polya = request))
                 _state.value = PolyaSaveState.QueuedOffline
                 return@launch
             }
